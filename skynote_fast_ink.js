@@ -74,8 +74,8 @@
     topExclusionPx: 58,
     sideExclusionSide: 'left',
     sideExclusionPx: 66,
-    stabilizer: 0.16,
-    pressureSensitivity: 0.60,
+    stabilizer: 0.0,
+    pressureSensitivity: 0.55,
     tiltShading: true,
     darkPaper: false,
     palmRejection: false,
@@ -426,10 +426,11 @@
         if (dx * dx + dy * dy < 0.8) continue;
         const p = s.pressure > 0.001 && s.pressure <= 2.0 ? s.pressure : last.p;
         const tilt = extractTiltRad(s);
-        // Very light exponential micro-jitter smooth (0.82 weight to raw tip = <2ms lag!)
-        const blend = Math.max(0.68, 1.0 - cfg.stabilizer * 0.32);
-        const fx = last.x + blend * (s.clientX - last.x);
-        const fy = last.y + blend * (s.clientY - last.y);
+        // Exact raw tip when stabilizer is 0 (0% auto-correction!), light smooth only if user opts in
+        const stab = Math.max(0, Math.min(1, cfg.stabilizer || 0));
+        const blend = stab <= 0.02 ? 1.0 : Math.max(0.68, 1.0 - stab * 0.32);
+        const fx = blend >= 0.999 ? s.clientX : last.x + blend * (s.clientX - last.x);
+        const fy = blend >= 0.999 ? s.clientY : last.y + blend * (s.clientY - last.y);
         pts.push({ x: fx, y: fy, p, tilt });
         added = true;
       }
@@ -449,7 +450,7 @@
     activePointerId = null;
     activePointerType = null;
     // Keep stroke cleanly visible until Flutter commits & calls __skyNoteClearInkOverlay()
-    // post-frame (fallback safety clear after 220ms if pen left canvas/dialog)
+    // post-frame (fallback safety clear after 600ms if pen left canvas/dialog)
     if (safetyClearTimer) clearTimeout(safetyClearTimer);
     safetyClearTimer = setTimeout(() => {
       safetyClearTimer = 0;
@@ -458,7 +459,7 @@
         drawnIdx = 0;
         clearDirty();
       }
-    }, 220);
+    }, 600);
   }
 
   window.addEventListener('pointerup', finishOverlay, { capture: true, passive: true });

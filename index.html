@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
   <base href="/padno/">
@@ -87,6 +87,10 @@
   </div>
 
   <script>
+    // Fast Korea-edge jsDelivr CDN for client-side PDF.js lecture slide rendering on iPad Safari
+    window.dartPdfJsVersion = '4.10.38';
+    window.dartPdfJsBaseUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
     document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
 
@@ -102,5 +106,3 @@
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
-
-
