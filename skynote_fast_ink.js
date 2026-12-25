@@ -93,6 +93,11 @@
   let dirtyBox = null;
   let safetyClearTimer = 0;
 
+  // High-rate coalesced pointer sample buffer shared with Flutter Web
+  // (captures 120Hz-1000Hz mouse/stylus/touch sub-frame points so curves never look faceted!)
+  let coalescedPtrId = null;
+  let coalescedBuf = [];
+
   function ensureCanvas() {
     if (liveCanvas) return;
     liveCanvas = document.createElement('canvas');
@@ -259,7 +264,7 @@
       const p2 = pts[i];
 
       const st = computeStyle(p2);
-      emaWidth = i === 1 ? st.width : emaWidth * 0.60 + st.width * 0.40;
+      emaWidth = i === 1 ? st.width : emaWidth * 0.80 + st.width * 0.20;
 
       liveCtx.globalCompositeOperation = st.blend;
       liveCtx.globalAlpha = st.alpha;
@@ -368,9 +373,22 @@
     clearDirty();
   };
 
+  // Drains high-rate coalesced pointer samples collected since the last Dart PointerMoveEvent.
+  // Packed as "x,y,p,tilt,ts;..." so Dart <-> JS interop is a single fast string transfer.
+  window.__skyNoteDrainCoalesced = function () {
+    if (coalescedBuf.length === 0) return '';
+    const out = coalescedBuf.join(';');
+    coalescedBuf = [];
+    return out;
+  };
+
   window.addEventListener(
     'pointerdown',
     function (e) {
+      if (e.pointerType === 'pen' || e.pointerType === 'mouse' || e.pointerType === 'touch') {
+        coalescedPtrId = e.pointerId;
+        coalescedBuf = [];
+      }
       if (e.pointerType === 'touch') {
         activeTouches.add(e.pointerId);
         // 2+ fingers on glass = pinch/scroll -> abort any active touch stroke immediately
@@ -412,6 +430,38 @@
   window.addEventListener(
     'pointermove',
     function (e) {
+      // Collect high-rate sub-frame coalesced samples for Flutter (works for mouse, pen & touch!)
+      if (e.pointerId === coalescedPtrId && (e.pointerType !== 'mouse' || (e.buttons & 1) !== 0)) {
+        const rawList =
+          typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+        if (rawList && rawList.length > 0) {
+          for (let k = 0; k < rawList.length; k++) {
+            const ev = rawList[k];
+            const pVal = ev.pressure > 0.001 && ev.pressure <= 2.0 ? ev.pressure : 0.0;
+            const tiltVal = extractTiltRad(ev);
+            const tsVal = Math.round(
+              typeof ev.timeStamp === 'number' && ev.timeStamp > 0
+                ? performance.timeOrigin + ev.timeStamp
+                : Date.now()
+            );
+            coalescedBuf.push(
+              ev.clientX.toFixed(2) +
+                ',' +
+                ev.clientY.toFixed(2) +
+                ',' +
+                pVal.toFixed(3) +
+                ',' +
+                tiltVal.toFixed(3) +
+                ',' +
+                tsVal
+            );
+          }
+          if (coalescedBuf.length > 48) {
+            coalescedBuf = coalescedBuf.slice(coalescedBuf.length - 48);
+          }
+        }
+      }
+
       if (e.pointerId !== activePointerId || !cfg.enabled) return;
       const samples =
         typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
@@ -423,7 +473,7 @@
         const last = pts[pts.length - 1];
         const dx = s.clientX - last.x;
         const dy = s.clientY - last.y;
-        if (dx * dx + dy * dy < 0.8) continue;
+        if (dx * dx + dy * dy < 2.25) continue;
         const p = s.pressure > 0.001 && s.pressure <= 2.0 ? s.pressure : last.p;
         const tilt = extractTiltRad(s);
         // Exact raw tip when stabilizer is 0 (0% auto-correction!), light smooth only if user opts in
@@ -443,6 +493,10 @@
   );
 
   function finishOverlay(e) {
+    if (e.pointerId === coalescedPtrId) {
+      coalescedPtrId = null;
+      coalescedBuf = [];
+    }
     if (e.pointerType === 'touch') {
       activeTouches.delete(e.pointerId);
     }
