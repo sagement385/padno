@@ -1,0 +1,67 @@
+name: Build Padno Native iPad IPA (120Hz PencilKit)
+
+on:
+  push:
+    branches:
+      - ios-native
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipad-ipa:
+    name: Build Unsigned iPadOS IPA (Metal + Apple PencilKit)
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Padno source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify static analysis and tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build native iPadOS Release app (Impeller Metal + PencilKit)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package Padno-iPad.ipa for Sideloadly / SideStore / AltStore
+        run: |
+          rm -rf build/ipa_stage
+          mkdir -p build/ipa_stage/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa_stage/Payload/Runner.app
+          (cd build/ipa_stage && zip -qry ../Padno-iPad.ipa Payload)
+          ls -lh build/Padno-iPad.ipa
+
+      - name: Upload Padno-iPad.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Padno-iPad-IPA
+          path: build/Padno-iPad.ipa
+          retention-days: 30
+
+      - name: Publish 1-Click Download to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ipad-latest"
+          NOTES="Padno Native iPadOS IPA (120Hz ProMotion Metal + Apple PencilKit). PC에서 Sideloadly 또는 SideStore로 무료 Apple ID 서명 후 아이패드에 설치하세요."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/Padno-iPad.ipa --clobber
+          else
+            gh release create "$TAG" build/Padno-iPad.ipa \
+              --title "Padno Native iPadOS (120Hz PencilKit)" \
+              --notes "$NOTES" \
+              --target ios-native
+          fi

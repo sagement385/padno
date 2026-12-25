@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties before uploading to Google Play Console.
+# Never commit real key.properties or *.jks files to version control!
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyPassword=CHANGE_ME_KEY_PASSWORD
+keyAlias=skynote_release
+storeFile=../skynote-upload-keystore.jks

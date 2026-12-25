@@ -1,0 +1,49 @@
+workflows:
+  padno-ios-appstore:
+    name: Padno iPadOS App Store Release
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: padno_asc
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.padno.app
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Run static analysis & unit/widget tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Set up code signing settings on Xcode project
+        script: xcode-project use-profiles
+      - name: Build signed IPA for App Store Connect
+        script: flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
+
+  padno-android-playstore:
+    name: Padno Android Tablet Release
+    instance_type: linux_x2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+    scripts:
+      - name: Get Flutter packages & run tests
+        script: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build Android App Bundle (.aab)
+        script: flutter build appbundle --release
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
